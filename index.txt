@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Vaquinha PIX</title>
+  <style>
+    :root{
+      --bg:#f6f7fb;
+      --card:#ffffff;
+      --accent:#0f62fe;
+      --muted:#6b7280;
+      --success:#16a34a;
+    }
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#eef2ff);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;}
+    .card{background:var(--card);border-radius:14px;padding:24px;max-width:520px;width:100%;box-shadow:0 6px 20px rgba(15,23,42,0.08);}
+    h1{margin:0 0 8px;font-size:20px}
+    p.lead{margin:0 0 18px;color:var(--muted)}
+    .key{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;border:1px dashed #e6e9f2;background:#fafbff}
+    .key strong{font-size:16px;letter-spacing:1px}
+    button, .btn{cursor:pointer;border:0;padding:10px 14px;border-radius:10px;background:var(--accent);color:white;font-weight:600}
+    .mini{padding:8px 10px;border-radius:8px;font-size:14px}
+    .row{display:flex;gap:12px;margin-top:14px}
+    .col{flex:1}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type="number"], input[type="text"]{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9f2;font-size:15px}
+    #qrcode{margin:18px auto 0;width:220px;height:220px;display:flex;align-items:center;justify-content:center}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .note{margin-top:12px;font-size:13px;color:#374151}
+    footer{margin-top:18px;font-size:12px;color:var(--muted);text-align:center}
+    @media(max-width:480px){.card{padding:18px}}
+  </style>
+</head>
+<body>
+  <main class="card" role="main" aria-labelledby="title">
+    <header>
+      <h1 id="title">Vaquinha PIX</h1>
+      <p class="lead">Ajude nossa vaquinha — copie a chave, escolha um valor ou gere o QR para compartilhar.</p>
+    </header>
+
+    <div class="key" aria-live="polite">
+      <div>
+        <div style="font-size:12px;color:var(--muted)">Chave PIX</div>
+        <strong id="pixKey">74981523689</strong>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button id="copyKey" class="mini">Copiar</button>
+        <button id="shareWeb" class="mini" style="background:#14b8a6">Compartilhar</button>
+      </div>
+    </div>
+
+    <div style="margin-top:14px">
+      <label for="amount">Valor sugerido (R$)</label>
+      <div class="row">
+        <div class="col">
+          <select id="preset" aria-label="Valores predefinidos">
+            <option value="">-- escolha um valor --</option>
+            <option value="5">R$ 5,00</option>
+            <option value="10">R$ 10,00</option>
+            <option value="20">R$ 20,00</option>
+            <option value="50">R$ 50,00</option>
+            <option value="100">R$ 100,00</option>
+          </select>
+        </div>
+        <div class="col">
+          <input id="amount" type="number" min="0" step="0.01" placeholder="Valor personalizado (ex: 12.50)" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="genQr" class="btn">Gerar QR</button>
+        <button id="downloadQr" class="btn" style="background:var(--success)">Baixar QR</button>
+        <button id="reset" class="btn" style="background:#94a3b8">Limpar</button>
+      </div>
+    </div>
+
+    <div id="qrcode" aria-hidden="false" title="QR code PIX"></div>
+
+    <p class="note">
+      Dica: compartilhe este QR ou a chave PIX com quem quer doar. Se precisar do QR no padrão EMV (oficial), gere-o via seu banco/serviço que cria payload EMV.
+    </p>
+
+    <footer>
+      <small>Site gerado localmente — sem envio de dados para servidores.</small>
+    </footer>
+  </main>
+
+  <!-- Biblioteca QRCode (CDN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    (function(){
+      const pixKey = document.getElementById('pixKey').textContent.trim();
+      const copyBtn = document.getElementById('copyKey');
+      const shareBtn = document.getElementById('shareWeb');
+      const genQrBtn = document.getElementById('genQr');
+      const downloadBtn = document.getElementById('downloadQr');
+      const resetBtn = document.getElementById('reset');
+      const qrcodeContainer = document.getElementById('qrcode');
+      const amountInput = document.getElementById('amount');
+      const preset = document.getElementById('preset');
+
+      let qr; // referência ao objeto QR
+
+      function buildPayload(key, amount){
+        // Payload simples (texto legível). Muitos apps aceitam QR com payload EMV,
+        // aqui usamos um texto claro para facilitar o uso. Se precisar do EMV oficial,
+        // use um gerador EMV do banco.
+        if(amount && !isNaN(amount) && Number(amount) > 0) {
+          // formatando para 2 casas
+          const val = Number(amount).toFixed(2).replace('.',',');
+          return `PIX key: ${key}\nValor: R$ ${val}`;
+        }
+        return `PIX key: ${key}`;
+      }
+
+      function generateQR(){
+        const amt = amountInput.value || '';
+        const payload = buildPayload(pixKey, amt);
+        qrcodeContainer.innerHTML = ''; // limpa
+        qr = new QRCode(qrcodeContainer, {
+          text: payload,
+          width: 220,
+          height: 220,
+          colorDark : "#000000",
+          colorLight : "#ffffff",
+          correctLevel : QRCode.CorrectLevel.H
+        });
+      }
+
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(pixKey);
+          copyBtn.textContent = 'Copiado!';
+          setTimeout(()=> copyBtn.textContent = 'Copiar',1300);
+        } catch(e){
+          alert('Não foi possível copiar automaticamente. Selecione a chave e copie manualmente: ' + pixKey);
+        }
+      });
+
+      shareBtn.addEventListener('click', async () => {
+        // tenta usar Web Share API
+        const url = location.href;
+        const text = `Chave PIX: ${pixKey}\nApoie a vaquinha!`;
+        if (navigator.share) {
+          try {
+            await navigator.share({title: 'Vaquinha PIX', text, url});
+          } catch(e){}
+        } else {
+          // fallback: copiar para clipboard
+          try {
+            await navigator.clipboard.writeText(`${text}\n${url}`);
+            alert('Texto copiado para a área de transferência. Cole onde quiser compartilhar.');
+          } catch(e){
+            alert('Compartilhamento não disponível — copie manualmente:\n' + text + '\n' + url);
+          }
+        }
+      });
+
+      genQrBtn.addEventListener('click', () => {
+        generateQR();
+      });
+
+      resetBtn.addEventListener('click', () => {
+        amountInput.value = '';
+        preset.value = '';
+        qrcodeContainer.innerHTML = '';
+      });
+
+      preset.addEventListener('change', () => {
+        if(preset.value) amountInput.value = preset.value;
+        else amountInput.value = '';
+      });
+
+      downloadBtn.addEventListener('click', () => {
+        // tenta extrair imagem do QR gerado
+        const img = qrcodeContainer.querySelector('img');
+        const canvas = qrcodeContainer.querySelector('canvas');
+
+        let dataUrl = null;
+        if (img && img.src) dataUrl = img.src;
+        else if (canvas && canvas.toDataURL) dataUrl = canvas.toDataURL('image/png');
+
+        if (!dataUrl) {
+          alert('Nenhum QR disponível. Gere o QR antes de baixar.');
+          return;
+        }
+
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'pix-qr.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+
+      // gera QR inicial (só a chave)
+      generateQR();
+    })();
+  </script>
+</body>
+</html>
